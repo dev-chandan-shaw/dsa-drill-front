@@ -18,8 +18,9 @@ describe('Article empty-line insert menu', () => {
   const button = (label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   const controls = () => root.querySelector<HTMLElement>('.article-insert-controls')!;
   const fileInput = () => root.querySelector<HTMLInputElement>('input[aria-label="Upload article image"]')!;
-  const pressEnter = () =>
-    view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const pressKey = (key: string, shiftKey = false) =>
+    view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+  const pressEnter = () => pressKey('Enter');
   const placeCaretAfter = (markdown: string, text: string) => {
     crepe.editor.action(replaceAll(markdown));
     const { doc } = view.state;
@@ -266,11 +267,91 @@ describe('Article empty-line insert menu', () => {
     expect(view.state.doc.firstChild?.childCount).toBe(1);
   });
 
+  it('nests numbered items with Tab, preserves their levels in Markdown, and outdents with Shift+Tab', () => {
+    placeCaretAfter('3. Parent\n4. Child', 'Child');
+    expect(pressKey('Tab')).toBe(false);
+    expect(view.dom.querySelector('ol ol')?.textContent).toContain('Child');
+
+    pressEnter();
+    view.dispatch(view.state.tr.insertText('Grandchild'));
+    expect(pressKey('Tab')).toBe(false);
+    expect(view.dom.querySelector('ol ol ol')?.textContent).toContain('Grandchild');
+
+    const rendered = document.createElement('div');
+    rendered.innerHTML = new MarkdownService().renderArticle(crepe.getMarkdown()).html;
+    expect(rendered.querySelector('ol')?.start).toBe(3);
+    expect(rendered.querySelector('ol > li > ol > li > ol > li')?.textContent).toContain('Grandchild');
+
+    expect(pressKey('Tab', true)).toBe(false);
+    expect(view.dom.querySelector('ol ol ol')).toBeNull();
+    expect(view.dom.querySelector('ol ol')?.textContent).toContain('Grandchild');
+  });
+
   it('renders a bullet marker immediately on a new empty item', () => {
     placeCaretAfter('- Item', 'Item');
     pressEnter();
     expect(view.dom.querySelectorAll('.label.bullet svg circle[r="3.5"]')).toHaveLength(2);
     expect(view.state.selection.$from.parent.content.size).toBe(0);
+  });
+
+  it.each([
+    ['- Previous', 'Previous'],
+    ['1. Parent\n   1. Child\n      1. Previous', 'Previous'],
+  ])('exits the entire list on Backspace and returns to the previous item on the next Backspace (%s)', (markdown, previous) => {
+    placeCaretAfter(`${markdown}\n\nFollowing text`, previous);
+    pressEnter();
+    const list = view.state.doc.firstChild!;
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.state.doc.firstChild?.textContent).toBe(list.textContent);
+    expect(view.state.doc.child(1).type.name).toBe('paragraph');
+    expect(view.state.doc.child(1).textContent).toBe('');
+    expect(view.state.selection.$from.depth).toBe(1);
+    expect(view.state.doc.lastChild?.textContent).toBe('Following text');
+
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.state.doc.childCount).toBe(2);
+    expect(view.state.selection.$from.parent.textContent).toBe(previous);
+    expect(view.state.selection.$from.parentOffset).toBe(previous.length);
+  });
+
+  it('removes an empty nested list without removing its parent item', () => {
+    placeCaretAfter('1. Parent', 'Parent');
+    pressEnter();
+    pressKey('Tab');
+    expect(view.dom.querySelector('ol ol')).not.toBeNull();
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.dom.querySelector('ol ol')).toBeNull();
+    expect(view.state.doc.firstChild?.textContent).toBe('Parent');
+    expect(view.state.selection.$from.depth).toBe(1);
+  });
+
+  it('moves a nonempty nested item out of the list on Backspace at its start, preserving formatting', () => {
+    placeCaretAfter('1. Parent\n   1. Child\n      1. Previous\n      2. **Keep this**', 'Keep this');
+    // Inside the text, Backspace should still use the normal editor behavior.
+    pressKey('Backspace');
+    expect(view.state.selection.$from.depth).toBe(7);
+
+    const { $from } = view.state.selection;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.start())));
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.state.selection.$from.depth).toBe(1);
+    expect(view.state.selection.$from.parentOffset).toBe(0);
+    expect(view.state.selection.$from.parent.textContent).toBe('Keep this');
+    expect(view.state.selection.$from.parent.firstChild?.marks[0]?.type.name).toBe('strong');
+
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.state.selection.$from.parent.textContent).toBe('PreviousKeep this');
+    expect(view.state.selection.$from.parentOffset).toBe('Previous'.length);
+  });
+
+  it('replaces a sole empty list item with a body paragraph', () => {
+    placeCaretAfter('- Item', 'Item');
+    const { $from } = view.state.selection;
+    view.dispatch(view.state.tr.delete($from.start(), $from.end()));
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.dom.querySelector('ul')).toBeNull();
+    expect(view.state.doc.firstChild?.type.name).toBe('paragraph');
+    expect(view.state.selection.from).toBe(1);
   });
 
   it('exits a list even when the empty item contains only spaces', () => {

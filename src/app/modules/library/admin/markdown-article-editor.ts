@@ -55,6 +55,13 @@ import { MatButtonModule } from '@angular/material/button';
     .article-markdown-editor .milkdown .ProseMirror .label-wrapper:has(> .label.bullet) { flex:none; height:1lh; width:1em; }
     .article-markdown-editor .milkdown .ProseMirror .label-wrapper > .label.bullet { display:grid; place-items:center; width:100%; height:100%; padding:0; color:var(--library-ink); }
     .article-markdown-editor .milkdown .ProseMirror .label.bullet svg { fill:currentColor; }
+    /* Crepe wraps each list item in a div. Give that wrapper the native marker
+       so numbering follows the nesting depth and respects the list's start. */
+    .article-markdown-editor .milkdown .ProseMirror ol { padding-inline-start:2em; list-style:decimal outside; }
+    .article-markdown-editor .milkdown .ProseMirror ol ol { list-style-type:lower-latin; }
+    .article-markdown-editor .milkdown .ProseMirror ol ol ol { list-style-type:lower-roman; }
+    .article-markdown-editor .milkdown .ProseMirror ol > .milkdown-list-item-block { display:list-item; list-style:inherit; }
+    .article-markdown-editor .milkdown .ProseMirror ol > .milkdown-list-item-block > .list-item > .label-wrapper:has(> .label.ordered) { display:none; }
     .article-markdown-editor .milkdown .ProseMirror h2 { font-size:29px; }
     .article-markdown-editor .milkdown .ProseMirror h3 { font-size:24px; }
     .article-markdown-editor .milkdown .milkdown-toolbar { font-family:system-ui,sans-serif; }

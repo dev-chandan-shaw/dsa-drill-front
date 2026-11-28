@@ -37,6 +37,7 @@ export class MarkdownService {
         code: ['class'],
         img: ['src', 'alt', 'title', 'loading'],
         input: ['type', 'checked', 'disabled'],
+        ol: ['start'],
       },
       allowedSchemes: ['http', 'https', 'mailto'],
       allowProtocolRelative: false,

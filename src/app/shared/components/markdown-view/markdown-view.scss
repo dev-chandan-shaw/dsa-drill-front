@@ -82,6 +82,14 @@
     list-style: decimal outside;
   }
 
+  ol ol {
+    list-style-type: lower-latin;
+  }
+
+  ol ol ol {
+    list-style-type: lower-roman;
+  }
+
   ul ul {
     list-style-type: circle;
   }
