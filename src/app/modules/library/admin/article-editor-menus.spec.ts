@@ -410,6 +410,27 @@ describe('Article empty-line insert menu', () => {
     expect(view.state.selection.from).toBe(1);
   });
 
+  it.each([
+    '- Previous\n- Current\n- Later',
+    '1. Parent\n   1. Child\n      1. Previous\n      2. Current\n      3. Later\n2. Last',
+  ])('keeps a bullet in place as plain text, then joins it to the previous line (%s)', markdown => {
+    placeCaretAfter(markdown, 'Current');
+    const { $from } = view.state.selection;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.start())));
+
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.state.doc.child(1).type.name).toBe('paragraph');
+    expect(view.state.doc.child(2).textContent).toBe('Later');
+    const caret = view.state.selection.$from;
+    expect(caret.parent.textContent).toBe('Current');
+    expect(caret.parentOffset).toBe(0);
+
+    expect(pressKey('Backspace')).toBe(false);
+    expect(view.state.selection.$from.parent.textContent).toBe('PreviousCurrent');
+    expect(view.state.selection.$from.parentOffset).toBe('Previous'.length);
+    expect(view.state.doc.textContent).toContain('PreviousCurrentLater');
+  });
+
   it('exits a list even when the empty item contains only spaces', () => {
     placeCaretAfter('- Item', 'Item');
     pressEnter();

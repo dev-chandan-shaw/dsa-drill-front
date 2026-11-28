@@ -1,5 +1,6 @@
-import { listItemSchema, paragraphSchema } from '@milkdown/kit/preset/commonmark';
+import { listItemSchema, orderedListSchema, paragraphSchema } from '@milkdown/kit/preset/commonmark';
 import type { Ctx } from '@milkdown/kit/ctx';
+import { Fragment, type Node } from '@milkdown/kit/prose/model';
 import { liftListItem } from '@milkdown/kit/prose/schema-list';
 import { type Selection, TextSelection } from '@milkdown/kit/prose/state';
 import { $shortcut } from '@milkdown/kit/utils';
@@ -41,22 +42,35 @@ export const articleListBehavior = $shortcut(ctx => ({
         if (cursor.node(depth).type === itemType) outerListDepth = depth - 1;
       }
 
-      // Remove the list too if this was its last item, but keep all ancestor
-      // items and their content intact.
-      const removeDepth = cursor.node(listDepth).childCount === 1 ? listDepth : itemDepth;
       const paragraph = blank ? paragraphSchema.type(ctx).create() : cursor.parent;
-      const tr = state.tr;
-      const from = cursor.before(removeDepth);
-      const to = cursor.after(removeDepth);
-      let paragraphPos: number;
-      if (removeDepth === outerListDepth) {
-        paragraphPos = from;
-        tr.replaceWith(from, to, paragraph);
-      } else {
-        tr.delete(from, to);
-        paragraphPos = tr.mapping.map(cursor.after(outerListDepth));
-        tr.insert(paragraphPos, paragraph);
+      const orderedList = orderedListSchema.type(ctx);
+      let before: Node | null = null;
+      const after: Node[] = [];
+      // A plain paragraph can't sit inside a list. Split at the current line
+      // so content above stays above it and later bullets stay below it.
+      for (let depth = listDepth; depth >= outerListDepth; depth--) {
+        const node = cursor.node(depth);
+        const start = cursor.start(depth);
+        const leading = node.content.cut(0, cursor.before(depth + 1) - start);
+        const trailing = node.content.cut(cursor.after(depth + 1) - start);
+        const left: Fragment = before ? leading.append(Fragment.from(before)) : leading;
+        before = left.size ? node.copy(left) : null;
+        if (trailing.size) {
+          if (node.type === orderedList) {
+            const order = node.attrs['order'] + cursor.index(depth) + 1;
+            after.push(node.type.create({ ...node.attrs, order }, trailing));
+          } else if (node.type === itemType) {
+            trailing.forEach(child => after.push(child));
+          } else {
+            after.push(node.copy(trailing));
+          }
+        }
       }
+      const from = cursor.before(outerListDepth);
+      const paragraphPos = from + (before?.nodeSize ?? 0);
+      const tr = state.tr.replaceWith(from, cursor.after(outerListDepth), [
+        ...(before ? [before] : []), paragraph, ...after,
+      ]);
       dispatch(tr.setSelection(TextSelection.create(tr.doc, paragraphPos + 1)).scrollIntoView());
       return true;
     },
