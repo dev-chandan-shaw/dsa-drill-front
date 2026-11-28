@@ -2,10 +2,11 @@ import { Crepe, CrepeFeature } from '@milkdown/crepe';
 import { editorViewCtx } from '@milkdown/kit/core';
 import { TextSelection } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
-import { createArticleInsertMenu, articleToolbar } from './article-editor-menus';
+import { createArticleInsertMenu, articleToolbar, articleToolbarSelection } from './article-editor-menus';
 import { articleHeadingBehavior } from './article-heading-behavior';
 import { articleListBehavior, articleListItemConfig } from './article-list-behavior';
 import { articleUnderline } from './article-underline';
+import { articleSectionFolding } from './article-section-folding';
 import { closeHistory, undo, redo } from '@milkdown/kit/prose/history';
 import { replaceAll } from '@milkdown/kit/utils';
 import { MarkdownService } from '../../../shared/services/markdown.service';
@@ -52,7 +53,8 @@ describe('Article empty-line insert menu', () => {
       [CrepeFeature.ListItem]: articleListItemConfig,
     } });
     upload = vi.fn(async () => 'https://example.com/diagram.png');
-    crepe.editor.use(createArticleInsertMenu(upload)).use(articleHeadingBehavior).use(articleListBehavior).use(articleUnderline);
+    crepe.editor.use(createArticleInsertMenu(upload)).use(articleToolbarSelection).use(articleHeadingBehavior).use(articleListBehavior).use(articleUnderline);
+    crepe.editor.use(articleSectionFolding);
     await crepe.create();
     view = crepe.editor.action(ctx => ctx.get(editorViewCtx));
     view.focus();
@@ -73,6 +75,42 @@ describe('Article empty-line insert menu', () => {
     expect(root.querySelector('.article-insert-open')).toBeNull();
     expect(view.state.doc.eq(before.doc)).toBe(true);
     expect(view.state.selection.eq(before.selection)).toBe(true);
+  });
+
+  it('folds whole sections without changing Markdown and remembers folded subsections', () => {
+    placeCaretAfter('## Overview\n\nIntro\n\n### Details\n\nBody\n\n## Next\n\nOther text', 'Body');
+    const markdown = crepe.getMarkdown();
+    const hidden = () => Array.from(root.querySelectorAll('.article-folded-block'), el => el.textContent);
+
+    expect(button('Collapse Details').nextSibling?.textContent).toBe('Details');
+    button('Collapse Details').click();
+    expect(button('Expand Details').parentElement?.classList.contains('article-collapsed-heading')).toBe(true);
+    expect(hidden()).toEqual(['Body']);
+    expect(view.state.selection.$from.parent.textContent).toBe('Details');
+    button('Collapse Overview').focus();
+    button('Collapse Overview').click();
+    expect(hidden()).toEqual(['Intro', 'Details', 'Body']);
+    expect(document.activeElement).toBe(button('Expand Overview'));
+    expect(crepe.getMarkdown()).toBe(markdown);
+
+    button('Expand Overview').click();
+    expect(hidden()).toEqual(['Body']);
+    button('Expand Details').click();
+    expect(root.querySelector('.article-collapsed-heading')).toBeNull();
+    expect(hidden()).toEqual([]);
+    expect(crepe.getMarkdown()).toBe(markdown);
+  });
+
+  it('keeps a fold when earlier text changes and expands it if the caret enters hidden content', () => {
+    placeCaretAfter('Lead\n\n## Details\n\nBody', 'Lead');
+    button('Collapse Details').click();
+    view.dispatch(view.state.tr.insertText(' text'));
+    const body = root.querySelector('.article-folded-block');
+    expect(body?.textContent).toBe('Body');
+    const pos = view.posAtDOM(body!, 0);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+    expect(root.querySelector('.article-folded-block')).toBeNull();
+    expect(button('Collapse Details').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('hides after typing and reappears only on an empty paragraph', () => {
@@ -166,6 +204,24 @@ describe('Article empty-line insert menu', () => {
     expect(view.state.doc.firstChild?.type.name).toBe('heading');
     expect(view.state.doc.firstChild?.attrs['level']).toBe(2);
     expect(view.state.doc.textContent).toBe('Selected words');
+  });
+
+  it.each(['pointerup', 'pointercancel'])('suppresses the toolbar during selection until %s outside the editor', async eventType => {
+    const selecting = () => root.querySelector('.article-selecting-text');
+    const pointerEvent = (type: string) => new PointerEvent(type, {
+      bubbles: true, button: 0, pointerId: 1, pointerType: 'mouse',
+    });
+    view.dom.dispatchEvent(pointerEvent('pointerdown'));
+    expect(selecting()).not.toBeNull();
+    const tr = view.state.tr.insertText('Selected words');
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 1, 9)));
+    await vi.waitFor(() => expect(root.querySelector('.milkdown-toolbar')?.getAttribute('data-show')).toBe('true'));
+    expect(selecting()).not.toBeNull();
+
+    const selection = view.state.selection;
+    document.body.dispatchEvent(pointerEvent(eventType));
+    await vi.waitFor(() => expect(selecting()).toBeNull());
+    expect(view.state.selection.eq(selection)).toBe(true);
   });
 
   it('toggles underline on selected text and preserves it in saved Markdown and the reader', async () => {

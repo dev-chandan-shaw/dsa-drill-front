@@ -12,14 +12,18 @@
 @import url('/assets/milkdown/table.css');
 
 /* Keep controls outside the document flow, including on narrow screens. */
-.article-markdown-editor .milkdown { position: relative; }
+.article-markdown-editor .milkdown {
+  position: relative;
+  --article-gutter-button-size: 36px;
+  --article-gutter-gap: 10px;
+}
 .article-markdown-editor .milkdown.article-insert-open .crepe-placeholder::before { content: none; }
 .article-markdown-editor .article-insert-controls {
   position: absolute;
   z-index: 12;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--article-gutter-gap);
   max-width: 100%;
   background: var(--library-paper);
 }
@@ -34,9 +38,9 @@
 .article-markdown-editor .article-insert-controls button {
   display: grid;
   place-items: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 var(--article-gutter-button-size);
+  width: var(--article-gutter-button-size);
+  height: var(--article-gutter-button-size);
   padding: 7px;
   border: 1.5px solid currentColor;
   border-radius: 50%;
@@ -56,6 +60,23 @@
   --crepe-color-hover: #414141;
   --crepe-color-selected: #414141;
 }
+/* A link hover preview must not replace the toolbar for an active selection. */
+.article-markdown-editor .milkdown:has(.milkdown-link-preview[data-show='true']) .milkdown-toolbar {
+  display: flex;
+}
+.article-markdown-editor .milkdown:has(.milkdown-toolbar[data-show='true']) .milkdown-link-preview,
+.article-markdown-editor .milkdown.article-selecting-text .milkdown-link-preview {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Keep the toolbar measurable for Milkdown's positioning, even when hidden. */
+.article-markdown-editor .milkdown .milkdown-toolbar[data-show='false'],
+.article-markdown-editor .milkdown.article-selecting-text .milkdown-toolbar,
+.article-markdown-editor .milkdown:has(.milkdown-link-edit[data-show='true']) .milkdown-toolbar {
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
+}
 .article-markdown-editor .milkdown .milkdown-toolbar::after {
   content: '';
   position: absolute;
@@ -70,8 +91,8 @@
 .article-markdown-editor .milkdown .milkdown-toolbar .toolbar-item.active svg { fill: #b6e7a0; color: #b6e7a0; }
 .article-markdown-editor .milkdown .milkdown-toolbar .divider { background: #626262; margin-inline: 4px; }
 @media (max-width: 480px) {
-  .article-markdown-editor .article-insert-controls { gap: 6px; }
-  .article-markdown-editor .article-insert-controls .article-insert-toggle { width: 30px; height: 30px; flex-basis: 30px; }
+  .article-markdown-editor .milkdown { --article-gutter-button-size: 30px; --article-gutter-gap: 6px; }
+  .article-markdown-editor .article-insert-controls button { padding: 5px; }
   .article-markdown-editor .article-insert-options { gap: 8px; }
   .article-markdown-editor .milkdown .milkdown-toolbar .toolbar-item { margin: 4px 1px; }
 }

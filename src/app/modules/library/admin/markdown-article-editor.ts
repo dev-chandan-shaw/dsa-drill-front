@@ -64,6 +64,22 @@ import { MatButtonModule } from '@angular/material/button';
     .article-markdown-editor .milkdown .ProseMirror ol > .milkdown-list-item-block > .list-item > .label-wrapper:has(> .label.ordered) { display:none; }
     .article-markdown-editor .milkdown .ProseMirror h2 { font-size:29px; }
     .article-markdown-editor .milkdown .ProseMirror h3 { font-size:24px; }
+    .article-markdown-editor .milkdown .ProseMirror[contenteditable="true"] .article-folded-block { display:none; }
+    .article-markdown-editor .milkdown .ProseMirror .article-foldable-heading { position:relative; }
+    .article-markdown-editor .milkdown .ProseMirror[contenteditable="true"] .article-collapsed-heading {
+      background:var(--library-soft); border-radius:6px;
+    }
+    .article-markdown-editor .milkdown .ProseMirror .article-section-toggle {
+      position:absolute; inset-inline-end:calc(100% + var(--article-gutter-gap));
+      inset-block-start:calc(2px + (1lh - var(--article-gutter-button-size)) / 2);
+      display:grid; place-items:center; width:var(--article-gutter-button-size); height:var(--article-gutter-button-size);
+      color:var(--library-ink); background:transparent; border:0; border-radius:4px; cursor:pointer;
+    }
+    .article-markdown-editor .milkdown .ProseMirror .article-section-toggle:hover { background:var(--library-soft); color:var(--library-ink); }
+    .article-markdown-editor .milkdown .ProseMirror .article-section-toggle:focus-visible { outline:2px solid var(--library-accent); }
+    .article-markdown-editor .milkdown .ProseMirror .article-section-toggle svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; }
+    .article-markdown-editor .milkdown .ProseMirror .article-section-toggle[aria-expanded="false"] svg { transform:rotate(-90deg); }
+    .article-markdown-editor .milkdown .ProseMirror[contenteditable="false"] .article-section-toggle { display:none; }
     .article-markdown-editor .milkdown .milkdown-toolbar { font-family:system-ui,sans-serif; }
     .article-markdown-editor .milkdown .cm-editor { font:14px/1.65 'JetBrains Mono',monospace; color:var(--library-ink); }
     .article-markdown-editor .milkdown .cm-gutters { background:var(--library-soft); color:var(--library-muted); }
@@ -95,9 +111,9 @@ export class MarkdownArticleEditor implements OnDestroy {
   private async mount() {
     try {
       await this.loadStyles();
-      const [{ Crepe, CrepeFeature }, { replaceAll }, { createArticleInsertMenu, articleToolbar }, { articleHeadingBehavior }, { articleListBehavior, articleListItemConfig }, { articleUnderline }] = await Promise.all([
+      const [{ Crepe, CrepeFeature }, { replaceAll }, { createArticleInsertMenu, articleToolbar, articleToolbarSelection }, { articleHeadingBehavior }, { articleListBehavior, articleListItemConfig }, { articleUnderline }, { articleSectionFolding }] = await Promise.all([
         import('@milkdown/crepe'), import('@milkdown/kit/utils'), import('./article-editor-menus'), import('./article-heading-behavior'),
-        import('./article-list-behavior'), import('./article-underline'),
+        import('./article-list-behavior'), import('./article-underline'), import('./article-section-folding'),
       ]);
       if (this.destroyed) return;
       const upload = async (file: File) => {
@@ -119,7 +135,8 @@ export class MarkdownArticleEditor implements OnDestroy {
           [CrepeFeature.Toolbar]: articleToolbar,
         },
       });
-      instance.editor.use(createArticleInsertMenu(upload)).use(articleHeadingBehavior).use(articleListBehavior).use(articleUnderline);
+      instance.editor.use(createArticleInsertMenu(upload)).use(articleToolbarSelection).use(articleHeadingBehavior).use(articleListBehavior).use(articleUnderline);
+      instance.editor.use(articleSectionFolding);
       instance.on((listener) => listener.markdownUpdated((_ctx, markdown) => {
         this.commit(markdown);
       }));
@@ -160,7 +177,7 @@ export class MarkdownArticleEditor implements OnDestroy {
       link.addEventListener('load', () => resolve(), { once: true });
       link.addEventListener('error', () => { link.remove(); reject(new Error('Editor styles could not load')); }, { once: true });
       if (!existing) {
-        link.rel = 'stylesheet'; link.href = '/library-editor.css?v=3'; link.dataset['libraryEditor'] = '';
+        link.rel = 'stylesheet'; link.href = '/library-editor.css?v=5'; link.dataset['libraryEditor'] = '';
         this.document.head.appendChild(link);
       }
     });

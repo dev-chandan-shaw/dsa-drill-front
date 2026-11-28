@@ -50,6 +50,46 @@ export const articleToolbar: ToolbarFeatureConfig = {
   },
 };
 
+/** Keep the floating toolbar out of the selection's pointer path until release. */
+export const articleToolbarSelection = $prose(() => new Plugin({
+  view(view) {
+    const host = view.dom.parentElement!;
+    const window = view.dom.ownerDocument.defaultView!;
+    let pointer: number | null = null;
+    let frame = 0;
+    const clear = () => {
+      window.cancelAnimationFrame(frame);
+      pointer = null;
+      host.classList.remove('article-selecting-text');
+    };
+    const start = (event: PointerEvent) => {
+      if (!view.editable || event.button !== 0 || event.pointerType === 'touch' || pointer !== null) return;
+      window.cancelAnimationFrame(frame);
+      pointer = event.pointerId;
+      host.classList.add('article-selecting-text');
+    };
+    const finish = (event: PointerEvent) => {
+      if (pointer === null || event.pointerId !== pointer) return;
+      pointer = null;
+      // Let the browser and ProseMirror process the final selection first.
+      frame = window.requestAnimationFrame(clear);
+    };
+    view.dom.addEventListener('pointerdown', start, true);
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('blur', clear);
+    return {
+      destroy() {
+        clear();
+        view.dom.removeEventListener('pointerdown', start, true);
+        window.removeEventListener('pointerup', finish, true);
+        window.removeEventListener('pointercancel', finish, true);
+        window.removeEventListener('blur', clear);
+      },
+    };
+  },
+}));
+
 export function isEmptyInsertLine(view: EditorView): boolean {
   const { empty, $from } = view.state.selection;
   return view.editable && empty && $from.depth === 1
